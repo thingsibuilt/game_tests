@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neon Stack</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a12; font-family: 'Segoe UI', system-ui, sans-serif; touch-action: none; user-select: none; }
+  #c { display: block; width: 100vw; height: 100vh; }
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: center;
+    padding: max(20px, env(safe-area-inset-top)) 20px 0; pointer-events: none; z-index: 10;
+  }
+  .pill {
+    background: rgba(255,255,255,0.08); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
+    padding: 10px 24px; color: #fff; font-size: 20px; font-weight: 700;
+    letter-spacing: 1px; min-width: 120px; text-align: center;
+    transition: transform 0.15s ease;
+  }
+  .pill.pop { transform: scale(1.25); }
+  #combo {
+    position: fixed; left: 0; right: 0; top: 130px; text-align: center;
+    font-size: 34px; font-weight: 900; letter-spacing: 3px;
+    color: #ffd54a; text-shadow: 0 0 20px rgba(255,213,74,0.8);
+    opacity: 0; transform: scale(0.5); transition: all 0.2s cubic-bezier(0.34,1.56,0.64,1);
+    pointer-events: none; z-index: 10;
+  }
+  #combo.show { opacity: 1; transform: scale(1); }
+  #over {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; z-index: 20;
+    background: rgba(6,6,14,0.82); backdrop-filter: blur(8px);
+    opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+  }
+  #over.show { opacity: 1; pointer-events: auto; }
+  #over h1 { color: #fff; font-size: 46px; font-weight: 900; letter-spacing: 2px; }
+  #over .score { color: #7df9ff; font-size: 72px; font-weight: 900; text-shadow: 0 0 30px rgba(125,249,255,0.6); }
+  #over .best { color: rgba(255,255,255,0.6); font-size: 16px; letter-spacing: 2px; }
+  #over .newbest { color: #ffd54a; font-size: 18px; font-weight: 700; animation: pulse 0.8s ease infinite alternate; }
+  @keyframes pulse { from { opacity: 0.6; transform: scale(1);} to { opacity: 1; transform: scale(1.08);} }
+  .btn {
+    margin-top: 10px; padding: 16px 52px; border: none; border-radius: 999px;
+    background: linear-gradient(135deg, #7df9ff, #6a5cff); color: #0a0a12;
+    font-size: 20px; font-weight: 800; letter-spacing: 2px; cursor: pointer;
+    box-shadow: 0 8px 30px rgba(106,92,255,0.5); transition: transform 0.15s ease;
+  }
+  .btn:active { transform: scale(0.93); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div class="pill" id="score">0</div></div>
+<div id="combo"></div>
+<div id="over">
+  <h1>STACK SMASHED</h1>
+  <div class="score" id="finalScore">0</div>
+  <div class="best">BEST · <span id="bestScore">0</span></div>
+  <div class="newbest" id="newBest" style="display:none">★ NEW BEST ★</div>
+  <button class="btn" id="restart">TAP TO RETRY</button>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const comboEl = document.getElementById('combo');
+  const overEl = document.getElementById('over');
+  const finalEl = document.getElementById('finalScore');
+  const bestEl = document.getElementById('bestScore');
+  const newBestEl = document.getElementById('newBest');
+
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const DEPTH = 90;          // block depth px
+  const PERFECT = 9;         // px tolerance for perfect placement
+  const bgDepth = { r: 24, g: 26, b: 46 };
+
+  let blocks, moving, score, best, state, speed, combo, camY, targetCamY;
+  let particles = [], shake = 0, flash = 0, hue, floatTexts = [];
+  best = +(localStorage.getItem('neonstack_best') || 0);
+  bestEl.textContent = best;
+
+  function nextSpeed(n) { return Math.min(4.2 + n * 0.22, 13); }
+
+  function hueFor(i) { return (200 + i * 7) % 360; }
+
+  function reset() {
+    blocks = [{ x: W / 2 - DEPTH / 2, w: DEPTH, y: 0, i: 0, perfect: false }];
+    spawnMover();
+    score = 0; combo = 0; state = 'play'; speed = nextSpeed(0);
+    camY = 0; targetCamY = 0; particles = []; floatTexts = []; shake = 0; flash = 0;
+    scoreEl.textContent = '0';
+    overEl.classList.remove('show');
+  }
+
+  function spawnMover() {
+    const top = blocks[blocks.length - 1];
+    const n = blocks.length;
+    const left = Math.random() < 0.5;
+    const w = Math.max(top.w - (top.perfect ? 0 : 0), 40); // keep width, trim on miss
+    blocks.push({
+      x: left ? -w : W, w,
+      y: top.y - DEPTH, i: n,
+      dir: left ? 1 : -1,
+      moving: true, perfect: false,
+    });
+  }
+
+  function camOffset() {
+    // stack base should sit at 72% down the screen
+    const base = blocks[0].y; // 0
+    const target = H * 0.72 - base;
+    return target + camY;
+  }
+
+  let t = 0;
+  function frame() {
+    t += 1 / 60;
+    if (state === 'play' && movingBlock()) {
+      const m = movingBlock();
+      m.x += m.dir * speed;
+      if ((m.dir > 0 && m.x > W - 6) || (m.dir < 0 && m.x < 6)) m.dir *= -1;
+    }
+    targetCamY = Math.max(0, (blocks.length - 3) * DEPTH - H * 0.30);
+    camY += (targetCamY - camY) * 0.08;
+
+    // particles
+    const off = camOffset();
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += 0.22; p.life -= 0.02;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      floatTexts[i].y -= 1.2; floatTexts[i].a -= 0.02;
+      if (floatTexts[i].a <= 0) floatTexts.splice(i, 1);
+    }
+    shake *= 0.85; flash *= 0.9;
+
+    ctx.save();
+    if (shake > 0.5) ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+
+    // background
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `hsl(${(220 + Math.sin(t*0.2)*20)|0}, 40%, 6%)`);
+    g.addColorStop(1, `hsl(${(260 + Math.sin(t*0.2)*20)|0}, 45%, 10%)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+
+    // parallax stars
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    for (let i = 0; i < 40; i++) {
+      const sx = (i * 137.5) % W;
+      const sy = ((i * 211.7) % (H + 200) + camY * 0.3) % (H + 200) - 100;
+      const r = (i % 3) * 0.5 + 0.5;
+      ctx.fillRect(sx, sy, r, r);
+    }
+
+    // blocks (fake 2.5D: top face + front face)
+    for (const b of blocks) {
+      const sy = b.y + off;
+      if (sy > H + DEPTH || sy < -DEPTH * 3) continue;
+      const h = (200 + b.i * 7) % 360;
+      const light = b.perfect ? 62 : 55;
+      // front face
+      ctx.fillStyle = `hsl(${h}, 80%, ${light}%)`;
+      ctx.fillRect(b.x, sy, b.w, DEPTH);
+      // top face (lighter parallelogram)
+      const d = 10;
+      ctx.fillStyle = `hsl(${h}, 85%, ${light + 14}%)`;
+      ctx.beginPath();
+      ctx.moveTo(b.x, sy); ctx.lineTo(b.x + b.w, sy);
+      ctx.lineTo(b.x + b.w + d, sy - d); ctx.lineTo(b.x + d, sy - d);
+      ctx.closePath(); ctx.fill();
+      // side face (darker)
+      ctx.fillStyle = `hsl(${h}, 75%, ${light - 16}%)`;
+      ctx.beginPath();
+      ctx.moveTo(b.x + b.w, sy); ctx.lineTo(b.x + b.w, sy + DEPTH);
+      ctx.lineTo(b.x + b.w + d, sy + DEPTH - d); ctx.lineTo(b.x + b.w + d, sy - d);
+      ctx.closePath(); ctx.fill();
+      // subtle rim
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fillRect(b.x, sy, b.w, 2);
+    }
+
+    // particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(p.life, 0);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y + off, p.s, p.s);
+    }
+    ctx.globalAlpha = 1;
+
+    // floating text
+    for (const ft of floatTexts) {
+      ctx.globalAlpha = Math.max(ft.a, 0);
+      ctx.fillStyle = ft.color;
+      ctx.font = `900 ${ft.size}px 'Segoe UI', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y + off);
+    }
+    ctx.globalAlpha = 1;
+
+    // flash
+    if (flash > 0.02) {
+      ctx.fillStyle = `rgba(255,255,255,${flash})`;
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
+    ctx.restore();
+    requestAnimationFrame(frame);
+  }
+
+  function movingBlock() { return blocks[blocks.length - 1].moving ? blocks[blocks.length - 1] : null; }
+
+  function place() {
+    if (state !== 'play') return;
+    const m = movingBlock(); if (!m) return;
+    const base = blocks[blocks.length - 2];
+    const overlap = Math.min(m.x + m.w, base.x + base.w) - Math.max(m.x, base.x);
+
+    if (overlap <= 0) {
+      // complete miss -> game over
+      m.moving = false;
+      state = 'over';
+      addShardParticles(m.x, m.y + off0(), m.w, m.i, true);
+      endGame();
+      return;
+    }
+
+    const diff = m.x - base.x;
+    const perfect = Math.abs(diff) <= PERFECT;
+    m.x = perfect ? base.x : Math.max(m.x, base.x);
+    if (!perfect) {
+      m.w = Math.max(m.w - Math.abs(diff), DEPTH * 0.35);
+      m.x = Math.max(m.x, base.x);
+      // falling shard
+      const sx = diff > 0 ? m.x : m.x + m.w;
+      addShardParticles(diff > 0 ? m.x + m.w : m.x, m.y, Math.abs(diff), m.i);
+      combo = 0;
+    } else {
+      combo++;
+      flash = 0.35; shake = 4;
+      m.w = Math.min(m.w + 4, DEPTH * 2.2); // reward growth
+      // full-width shimmer particles
+      burst(m.x, m.y, m.w, `hsl(${(200 + m.i*7)%360},90%,70%)`, 26);
+      floatTexts.push({ text: combo >= 3 ? `PERFECT x${combo}!` : 'PERFECT!', x: W/2, y: m.y - 20, a: 1, size: 30, color: '#ffd54a' });
+      score += combo * 2 - 1;
+      comboPulse(combo);
+    }
+
+    m.moving = false;
+    score += perfect ? 2 : 1;
+    updateScore();
+    shake = Math.max(shake, perfect ? 5 : 3);
+
+    // cull off-screen blocks for perf
+    if (blocks.length > 200) blocks.splice(0, blocks.length - 200);
+    spawnMover();
+    speed = nextSpeed(blocks.length);
+  }
+
+  function off0() { return camOffset(); }
+
+  function burst(x, y, w, color, n) {
+    for (let i = 0; i < n; i++) {
+      particles.push({
+        x: x + Math.random() * w, y: y + Math.random() * 8,
+        vx: (Math.random() - 0.5) * 7, vy: -Math.random() * 7 - 1,
+        s: Math.random() * 5 + 2, life: 0.9, color
+      });
+    }
+  }
+
+  function addShardParticles(x, y, w, i, big) {
+    const h = (200 + i * 7) % 360;
+    const color = `hsl(${h},80%,60%)`;
+    const n = big ? 40 : Math.max(8, w * 0.5);
+    for (let k = 0; k < n; k++) {
+      particles.push({
+        x: x + Math.random() * w, y: y + Math.random() * DEPTH,
+        vx: (Math.random() - 0.5) * 10, vy: Math.random() * -4 - 2,
+        s: Math.random() * 6 + 2, life: 1, color
+      });
+    }
+    shake = 10; flash = 0.2;
+  }
+
+  function updateScore() {
+    scoreEl.textContent = score;
+    scoreEl.classList.remove('pop');
+    void scoreEl.offsetWidth;
+    scoreEl.classList.add('pop');
+  }
+
+  function comboPulse(n) {
+    comboEl.textContent = `COMBO ×${n}`;
+    comboEl.classList.add('show');
+    clearTimeout(comboPulse._t);
+    comboPulse._t = setTimeout(() => comboEl.classList.remove('show'), 900);
+  }
+
+  function endGame() {
+    const isNew = score > best;
+    if (isNew) { best = score; localStorage.setItem('neonstack_best', best); }
+    setTimeout(() => {
+      finalEl.textContent = score;
+      bestEl.textContent = best;
+      newBestEl.style.display = isNew ? 'block' : 'none';
+      overEl.classList.add('show');
+    }, 450);
+  }
+
+  function input() {
+    if (state === 'play') place();
+    else if (overEl.classList.contains('show') && Date.now() - stateTime > 600) reset();
+  }
+  let stateTime = 0;
+  const _end = endGame;
+  endGame = function(){ stateTime = Date.now(); _end(); };
+
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); input(); });
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); input(); }
+  });
+  document.getElementById('restart').addEventListener('click', e => { e.stopPropagation(); reset(); });
+
+  reset();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

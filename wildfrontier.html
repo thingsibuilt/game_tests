@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Wild Frontier — Idle Expedition Tycoon</title>
+<style>
+  :root {
+    --bg: #0c1410; --panel: #14231c; --panel2: #1a2f24;
+    --gold: #ffcf5c; --gold2: #ffaa2b; --green: #3ddc84;
+    --text: #e8f3ec; --dim: #8aa898; --danger: #ff6b6b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: radial-gradient(1200px 600px at 50% -100px, #16352a 0%, var(--bg) 60%);
+    color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh; overscroll-behavior: none;
+  }
+  #app { max-width: 980px; margin: 0 auto; padding: 0 14px 120px; }
+
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(12,20,16,0.88); backdrop-filter: blur(10px);
+    padding: 12px 6px; border-bottom: 1px solid rgba(255,255,255,0.07);
+  }
+  .headrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 980px; margin: 0 auto; flex-wrap: wrap; }
+  .logo { font-size: 17px; font-weight: 900; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+  .logo small { color: var(--dim); font-weight: 600; font-size: 11px; letter-spacing: 2px; }
+  .cashbox { text-align: right; }
+  #cash { font-size: 26px; font-weight: 900; color: var(--gold); letter-spacing: 0.5px; text-shadow: 0 0 18px rgba(255,207,92,0.35); }
+  #rps { font-size: 13px; color: var(--dim); }
+  #rps b { color: var(--green); }
+
+  .tapwrap { display: flex; justify-content: center; padding: 22px 0 10px; }
+  #tapbtn {
+    width: 190px; height: 190px; max-width: 52vw; aspect-ratio: 1; border-radius: 50%;
+    border: 4px solid rgba(255,207,92,0.5); cursor: pointer;
+    background: radial-gradient(circle at 35% 30%, #2c5c44, #173226 70%);
+    color: var(--text); font-family: inherit; font-weight: 900; font-size: 15px; letter-spacing: 2px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5), inset 0 0 40px rgba(61,220,132,0.15);
+    transition: transform 0.06s ease, box-shadow 0.2s ease;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  }
+  #tapbtn .big { font-size: 44px; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5)); }
+  #tapbtn:active, #tapbtn.down { transform: scale(0.94); box-shadow: 0 4px 18px rgba(0,0,0,0.5), inset 0 0 60px rgba(61,220,132,0.3); }
+  #tapgain { font-size: 11px; color: var(--dim); text-align: center; margin-top: 8px; }
+  #tapgain b { color: var(--gold); }
+
+  .stats { display: flex; gap: 8px; justify-content: center; margin: 14px 0 4px; flex-wrap: wrap; }
+  .stat { background: var(--panel); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 7px 14px; font-size: 12px; color: var(--dim); }
+  .stat b { color: var(--text); font-size: 14px; display: block; text-align: center; }
+
+  .buybar { display: flex; gap: 6px; justify-content: center; margin: 16px 0 6px; align-items: center; }
+  .buybar span { font-size: 12px; color: var(--dim); letter-spacing: 1px; }
+  .bmode { background: var(--panel); border: 1px solid rgba(255,255,255,0.1); color: var(--dim); border-radius: 8px; padding: 6px 14px; font-weight: 800; font-size: 13px; cursor: pointer; font-family: inherit; }
+  .bmode.on { background: var(--green); color: #08130d; border-color: transparent; }
+
+  .tier {
+    margin: 22px 0; border-radius: 16px; overflow: hidden;
+    background: var(--panel); border: 1px solid rgba(255,255,255,0.08);
+    animation: slidein 0.5s cubic-bezier(0.22,1,0.36,1);
+  }
+  @keyframes slidein { from { opacity: 0; transform: translateY(24px);} to { opacity: 1; transform: none; } }
+  .tierhead {
+    display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+    background: linear-gradient(90deg, rgba(61,220,132,0.14), transparent);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .tiericon { font-size: 30px; }
+  .tiername { font-size: 18px; font-weight: 900; letter-spacing: 1px; }
+  .tiersub { font-size: 12px; color: var(--dim); }
+  .tierup { margin-left: auto; text-align: right; }
+  .asset {
+    display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .asset:last-child { border-bottom: none; }
+  .aicon { font-size: 28px; text-align: center; }
+  .aname { font-size: 15px; font-weight: 700; }
+  .ameta { font-size: 12px; color: var(--dim); margin-top: 2px; }
+  .ameta .g { color: var(--green); }
+  .buybtn {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    background: var(--panel2); border: 1px solid rgba(255,255,255,0.12); color: var(--dim);
+    border-radius: 12px; padding: 9px 16px; min-width: 118px; cursor: not-allowed;
+    font-family: inherit; font-weight: 800; font-size: 13px; transition: all 0.15s ease;
+  }
+  .buybtn .cost { color: var(--dim); }
+  .buybtn .lbl { font-size: 11px; letter-spacing: 1px; }
+  .buybtn.can {
+    color: #08130d; background: linear-gradient(135deg, var(--gold), var(--gold2));
+    border-color: transparent; cursor: pointer; box-shadow: 0 4px 18px rgba(255,170,43,0.35);
+  }
+  .buybtn.can .cost { color: #4a2f00; }
+  .buybtn.can:active { transform: scale(0.95); }
+  .buybtn.bought { animation: flash 0.3s ease; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(255,207,92,0.7);} 100% { box-shadow: 0 0 0 14px rgba(255,207,92,0);} }
+
+  .upbtn {
+    margin-left: auto; background: linear-gradient(135deg, #6a5cff, #4636c8);
+    color: #fff; border: none; border-radius: 10px; padding: 8px 14px;
+    font-family: inherit; font-weight: 800; font-size: 12px; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(106,92,255,0.4);
+  }
+  .upbtn.can { cursor: pointer; }
+  .upbtn:not(.can) { opacity: 0.45; cursor: default; }
+  .upbtn.done { background: #1e3a2c; color: var(--green); box-shadow: none; opacity: 1; }
+  .upbtn:active { transform: scale(0.95); }
+
+  .locked {
+    margin: 22px 0; border-radius: 16px; padding: 18px 16px; text-align: center;
+    background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.15);
+    color: var(--dim); font-size: 14px;
+  }
+  .locked .q { font-size: 24px; }
+  .locked .prog { height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .locked .prog i { display: block; height: 100%; background: var(--gold); border-radius: 3px; transition: width 0.3s ease; }
+
+  #floats { position: fixed; inset: 0; pointer-events: none; z-index: 100; overflow: hidden; }
+  .floatchar {
+    position: absolute; font-weight: 900; color: var(--gold); font-size: 18px;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6); animation: floatup 1s ease-out forwards;
+    pointer-events: none; white-space: nowrap;
+  }
+  @keyframes floatup { from { opacity: 1; transform: translateY(0) scale(0.8); } 30% { transform: translateY(-26px) scale(1.15);} to { opacity: 0; transform: translateY(-70px) scale(1); } }
+
+  #toasts { position: fixed; top: 70px; right: 14px; z-index: 200; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast {
+    background: linear-gradient(135deg, #1e3a2c, #14231c);
+    border: 1px solid var(--gold); border-radius: 12px; padding: 12px 18px;
+    font-size: 14px; font-weight: 700; box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    animation: toastin 0.4s cubic-bezier(0.22,1.4,0.36,1); max-width: 280px;
+  }
+  .toast small { display: block; color: var(--dim); font-weight: 500; margin-top: 2px; }
+  .toast.out { opacity: 0; transform: translateX(20px); transition: all 0.4s ease; }
+  @keyframes toastin { from { opacity: 0; transform: translateX(40px);} to { opacity: 1; transform: none; } }
+
+  footer { text-align: center; padding: 30px 0 0; color: var(--dim); font-size: 12px; }
+  footer button { background: none; border: none; color: var(--danger); font-family: inherit; font-size: 12px; cursor: pointer; margin-top: 6px; text-decoration: underline; }
+  #soundbtn { position: fixed; bottom: 14px; right: 14px; z-index: 150; background: var(--panel); border: 1px solid rgba(255,255,255,0.15); border-radius: 50%; width: 44px; height: 44px; font-size: 20px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="floats"></div>
+<div id="toasts"></div>
+
+<header>
+  <div class="headrow">
+    <div class="logo">🧭 WILD FRONTIER <small>IDLE EXPEDITION TYCOON</small></div>
+    <div class="cashbox">
+      <div id="cash">$0</div>
+      <div id="rps"><b>$0/s</b> revenue</div>
+    </div>
+  </div>
+</header>
+
+<div id="app">
+  <div class="tapwrap">
+    <button id="tapbtn"><span class="big">🧭</span>GUIDE<br>EXPEDITION</button>
+  </div>
+  <div id="tapgain">earns <b id="tapval">$1</b> per tap</div>
+
+  <div class="stats">
+    <div class="stat">TOTAL EARNED<b id="stTotal">$0</b></div>
+    <div class="stat">TAPEXES GUIDED<b id="stTaps">0</b></div>
+    <div class="stat">ASSETS OWNED<b id="stAssets">0</b></div>
+    <div class="stat">REGIONS<b id="stRegions">1</b></div>
+  </div>
+
+  <div class="buybar">
+    <span>BUY</span>
+    <button class="bmode on" data-n="1">×1</button>
+    <button class="bmode" data-n="10">×10</button>
+    <button class="bmode" data-n="100">×100</button>
+  </div>
+
+  <div id="tiers"></div>
+
+  <footer>
+    Auto-saves every 10s · <span id="offlineNote"></span><br>
+    <button id="resetbtn">reset save</button>
+  </footer>
+</div>
+
+<button id="soundbtn" title="sound">🔊</button>
+
+<script>
+(() => {
+  // ---------- data ----------
+  const GROWTH = 1.15;
+  const CBase = 12, CRBase = 7.2, RBase = 0.4, RRBase = 8.2;
+
+  const TIERS = [
+    { name: "Trailhead", icon: "🥾", sub: "Jungle & trail basics",
+      assets: [ ["Trail Map","🗺️"], ["Boot Shop","🥾"], ["Local Guide","🧑‍🌾"], ["Scout Jeep","🚙"] ] },
+    { name: "Basecamp", icon: "⛺", sub: "Overnight adventures",
+      assets: [ ["Camp Site","🏕️"], ["Ranger Post","🪓"], ["Treehouse","🌴"], ["Sky Zipline","🪂"] ] },
+    { name: "Wild Safari", icon: "🦁", sub: "Big-game expeditions",
+      assets: [ ["4x4 Convoy","🛻"], ["Elephant Camp","🐘"], ["Big-5 Lodge","🏰"], ["Drone Herd","🚁"] ] },
+    { name: "River Wilds", icon: "🛶", sub: "White water & rapids",
+      assets: [ ["Raft Fleet","🛶"], ["Kayak School","🚣"], ["Croc Dive Team","🐊"], ["Gorge Jump","💦"] ] },
+    { name: "Skyline", icon: "🎈", sub: "High altitude thrills",
+      assets: [ ["Balloon Fleet","🎈"], ["Peak Shuttle","🚠"], ["Skydive Base","🪂"], ["Strato Jet","✈️"] ] },
+    { name: "Volcano Line", icon: "🌋", sub: "Fire & geothermal",
+      assets: [ ["Lava Trek Bus","🚌"], ["Geo Spa","♨️"], ["Caldera Camp","🏔️"], ["Magma Rover","🛞"] ] },
+    { name: "Orbital Frontier", icon: "🚀", sub: "Leave the planet",
+      assets: [ ["Rocket Bounce","🚀"], ["Space Station","🛰️"], ["Moon Resort","🌙"], ["Mars Colony","🔴"] ] },
+  ];
+
+  TIERS.forEach((t, ti) => {
+    t.threshold = ti === 0 ? 0 : CBase * Math.pow(CRBase, 4 * ti) * 0.2;
+    t.assets.forEach(([name, icon], j) => {
+      const k = 4 * ti + j;
+      return Object.assign(t, {}, {});
+    });
+    t.assets = t.assets.map(([name, icon], j) => {
+      const k = 4 * ti + j;
+      return { name, icon, cost: CBase * Math.pow(CRBase, k), rate: RBase * Math.pow(RRBase, k) };
+    });
+    t.upgradeCost = t.assets[3].cost * 40;
+  });
+
+  // ---------- state ----------
+  const SAVE_KEY = "wildfrontier_v1";
+  let S = {
+    cash: 0, total: 0, taps: 0,
+    owned: TIERS.map(t => t.assets.map(() => 0)),
+    ups: TIERS.map(() => false),
+    tapUp: false,
+    unlocked: TIERS.map((t) => t.threshold === 0),
+    buyMode: 1,
+    savedAt: Date.now(),
+  };
+  let soundOn = true, audioCtx = null;
+
+  // ---------- helpers ----------
+  const UNITS = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
+  function fmt(n) {
+    if (!isFinite(n)) return "∞";
+    if (n < 0) return "-" + fmt(-n);
+    if (n < 1000) return (n % 1 === 0) ? n.toString() : n.toFixed(1);
+    let u = 0;
+    while (n >= 1000 && u < UNITS.length - 1) { n /= 1000; u++; }
+    const s = n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2);
+    return s + UNITS[u];
+  }
+  const money = n => "$" + fmt(n);
+
+  function tierMult(ti) { return S.ups[ti] ? 2 : 1; }
+
+  function rps() {
+    let r = 0;
+    S.owned.forEach((row, ti) => {
+      const m = tierMult(ti);
+      row.forEach((n, j) => { r += n * TIERS[ti].assets[j].rate * m; });
+    });
+    return r;
+  }
+
+  function bundleCost(ti, j, count) {
+    const a = TIERS[ti].assets[j];
+    const k = S.owned[ti][j];
+    return a.cost * Math.pow(GROWTH, k) * (Math.pow(GROWTH, count) - 1) / (GROWTH - 1);
+  }
+
+  function tapValue() {
+    const r = rps();
+    return S.tapUp ? Math.max(1, r * 0.25) : Math.max(1, r * 0.05);
+  }
+
+  // ---------- audio ----------
+  function blip(freq = 520, dur = 0.07, type = "triangle", vol = 0.15) {
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  // ---------- UI refs ----------
+  const dom = {
+    cash: document.getElementById("cash"),
+    rps: document.getElementById("rps"),
+    tapval: document.getElementById("tapval"),
+    stTotal: document.getElementById("stTotal"),
+    stTaps: document.getElementById("stTaps"),
+    stAssets: document.getElementById("stAssets"),
+    stRegions: document.getElementById("stRegions"),
+    tiers: document.getElementById("tiers"),
+  };
+
+  function toast(title, sub) {
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.innerHTML = title + (sub ? `<small>${sub}</small>` : "");
+    document.getElementById("toasts").appendChild(el);
+    setTimeout(() => el.classList.add("out"), 3800);
+    setTimeout(() => el.remove(), 4300);
+  }
+
+  function floatText(x, y, text) {
+    const el = document.createElement("div");
+    el.className = "floatchar";
+    el.textContent = text;
+    el.style.left = (x - 20 + (Math.random() * 40 - 20)) + "px";
+    el.style.top = (y - 20) + "px";
+    document.getElementById("floats").appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  // ---------- build DOM ----------
+  const tierEls = [], assetEls = [], upEls = [], lockedEls = [];
+  function buildTiers() {
+    dom.tiers.innerHTML = "";
+    TIERS.forEach((t, ti) => {
+      if (S.unlocked[ti]) {
+        const sec = document.createElement("div");
+        sec.className = "tier";
+        const upsDone = S.ups[ti];
+        sec.innerHTML =
+          `<div class="tierhead">
+             <span class="tiericon">${t.icon}</span>
+             <div><div class="tiername">${t.name}</div><div class="tiersub">${t.sub}</div></div>
+             <button class="upbtn ${upsDone ? "done" : ""}">✨ ${upsDone ? "UPGRADED ×2" : "×2 UPGRADE · " + money(t.upgradeCost)}</button>
+           </div>` +
+          t.assets.map((a, j) => `
+            <div class="asset">
+              <div class="aicon">${a.icon}</div>
+              <div><div class="aname">${a.name}</div><div class="ameta"></div></div>
+              <button class="buybtn"><span class="lbl">BUY ×${S.buyMode}</span><span class="cost"></span></button>
+            </div>`).join("");
+        dom.tiers.appendChild(sec);
+        tierEls[ti] = sec;
+        assetEls[ti] = Array.from(sec.querySelectorAll(".asset"));
+        upEls[ti] = sec.querySelector(".upbtn");
+      } else {
+        const lk = document.createElement("div");
+        lk.className = "locked";
+        lk.innerHTML = `<div class="q">🔒</div>Next region: ${t.icon} <b>${t.name}</b><div class="prog"><i style="width:0%"></i></div><div style="margin-top:8px" class="pct"></div>`;
+        dom.tiers.appendChild(lk);
+        lockedEls[ti] = lk;
+      }
+    });
+    bindBuyButtons();
+  }
+
+  function bindBuyButtons() {
+    TIERS.forEach((t, ti) => {
+      if (!tierEls[ti]) return;
+      t.assets.forEach((a, j) => {
+        const btn = assetEls[ti][j].querySelector(".buybtn");
+        btn.addEventListener("click", () => buy(ti, j));
+      });
+      upEls[ti].addEventListener("click", () => buyUpgrade(ti));
+    });
+  }
+
+  // ---------- actions ----------
+  function buy(ti, j) {
+    const n = S.buyMode;
+    const cost = bundleCost(ti, j, n);
+    if (S.cash < cost) return;
+    S.cash -= cost;
+    S.owned[ti][j] += n;
+    blip(500 + Math.min(j * 80, 400), 0.07);
+    const btn = assetEls[ti][j].querySelector(".buybtn");
+    btn.classList.remove("bought"); void btn.offsetWidth; btn.classList.add("bought");
+    render();
+  }
+
+  function buyUpgrade(ti) {
+    if (S.ups[ti]) return;
+    if (S.cash < TIERS[ti].upgradeCost) return;
+    S.cash -= TIERS[ti].upgradeCost;
+    S.ups[ti] = true;
+    blip(660, 0.15, "sine", 0.2); setTimeout(() => blip(880, 0.2, "sine", 0.2), 100);
+    toast(`✨ ${TIERS[ti].name} upgraded!`, "All its assets now earn ×2");
+    render();
+  }
+
+  function doTap(px, py) {
+    const g = tapValue();
+    S.cash += g; S.total += g; S.taps++;
+    blip(300 + Math.random() * 60, 0.05, "triangle", 0.08);
+    floatText(px, py, "+" + money(g));
+    checkUnlocks();
+    render();
+  }
+
+  function checkUnlocks() {
+    TIERS.forEach((t, ti) => {
+      if (!S.unlocked[ti] && S.total >= t.threshold) {
+        S.unlocked[ti] = true;
+        blip(523, 0.12, "sine", 0.2); setTimeout(() => blip(784, 0.2, "sine", 0.2), 120);
+        toast(`🗺️ New region unlocked: ${t.icon} ${t.name}!`, t.sub);
+        buildTiers();
+      }
+    });
+  }
+
+  // ---------- render ----------
+  function render() {
+    dom.cash.textContent = money(S.cash);
+    const r = rps();
+    dom.rps.innerHTML = `<b>${money(r)}/s</b> revenue`;
+    dom.tapval.textContent = money(tapValue());
+    dom.stTotal.textContent = money(S.total);
+    dom.stTaps.textContent = fmt(S.taps);
+    let assetsAll = 0; S.owned.forEach(row => row.forEach(n => assetsAll += n));
+    dom.stAssets.textContent = fmt(assetsAll);
+    dom.stRegions.textContent = S.unlocked.filter(Boolean).length + "/" + TIERS.length;
+
+    TIERS.forEach((t, ti) => {
+      if (!S.unlocked[ti]) {
+        const el = lockedEls[ti];
+        if (el) {
+          const p = Math.min(1, S.total / t.threshold);
+          el.querySelector("i").style.width = (p * 100).toFixed(1) + "%";
+          el.querySelector(".pct").textContent = `${money(S.total)} / ${money(t.threshold)} total earned to unlock`;
+        }
+        return;
+      }
+      t.assets.forEach((a, j) => {
+        const el = assetEls[ti] && assetEls[ti][j];
+        if (!el) return;
+        const n = S.owned[ti][j];
+        const cost = bundleCost(ti, j, S.buyMode);
+        const can = S.cash >= cost;
+        const btn = el.querySelector(".buybtn");
+        btn.classList.toggle("can", can && n >= 0);
+        btn.querySelector(".lbl").textContent = n === 0 && S.buyMode === 1 ? "HIRE" : `BUY ×${S.buyMode}`;
+        btn.querySelector(".cost").textContent = money(cost);
+        const each = a.rate * tierMult(ti);
+        el.querySelector(".ameta").innerHTML =
+          n > 0
+            ? `×${fmt(n)} · <span class="g">+${money(each)}/s each</span> · earning <span class="g">${money(each * n)}/s</span>`
+            : `<span class="g">+${money(each)}/s each</span><br>First hire — earn ${money(a.rate)} per second`;
+      });
+      const up = upEls[ti];
+      if (up) {
+        if (S.ups[ti]) { up.className = "upbtn done"; up.textContent = "✨ UPGRADED ×2"; }
+        else {
+          up.className = "upbtn" + (S.cash >= t.upgradeCost ? " can" : "");
+          up.textContent = `✨ ×2 UPGRADE · ${money(t.upgradeCost)}`;
+        }
+      }
+    });
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, 5);
+    last = now;
+    const r = rps();
+    if (r > 0) { S.cash += r * dt; S.total += r * dt; }
+    checkUnlocks();
+    render();
+  }, 100);
+
+  // ---------- save / load ----------
+  function save() { S.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }
+  setInterval(save, 10000);
+  window.addEventListener("beforeunload", save);
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d && d.owned) {
+        S.cash = d.cash || 0; S.total = d.total || 0; S.taps = d.taps || 0;
+        S.tapUp = !!d.tapUp; S.buyMode = d.buyMode || 1;
+        S.owned = TIERS.map((t, ti) =>
+          t.assets.map((_, j) => (d.owned[ti] && d.owned[ti][j]) || 0));
+        S.ups = TIERS.map((_, ti) => !!(d.ups && d.ups[ti]));
+        S.unlocked = TIERS.map((t, ti) => t.threshold === 0 || S.total >= t.threshold);
+        const away = Math.min((Date.now() - (d.savedAt || Date.now())) / 1000, 43200);
+        if (away > 60) {
+          const gain = rps() * away;
+          if (gain > 0) {
+            S.cash += gain; S.total += gain;
+            setTimeout(() => toast("🌙 While you were away…", `Your empire earned ${money(gain)}`), 800);
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  // ---------- input ----------
+  const tapbtn = document.getElementById("tapbtn");
+  tapbtn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    tapbtn.classList.add("down");
+    doTap(e.clientX || W.innerWidth / 2, e.clientY || W.innerHeight / 2);
+  });
+  tapbtn.addEventListener("pointerup", () => tapbtn.classList.remove("down"));
+  tapbtn.addEventListener("pointerleave", () => tapbtn.classList.remove("down"));
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      doTap(W.innerWidth / 2, W.innerHeight / 2);
+    }
+  });
+
+  const W = window;
+  document.querySelectorAll(".bmode").forEach(b => {
+    b.addEventListener("click", () => {
+      S.buyMode = +b.dataset.n;
+      document.querySelectorAll(".bmode").forEach(x => x.classList.toggle("on", x === b));
+      render();
+    });
+  });
+
+  document.getElementById("soundbtn").addEventListener("click", function () {
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "🔊" : "🔇";
+    if (soundOn) blip(600, 0.08);
+  });
+
+  document.getElementById("resetbtn").addEventListener("click", () => {
+    if (confirm("Wipe ALL progress and start a fresh expedition?")) {
+      localStorage.removeItem(SAVE_KEY);
+      location.reload();
+    }
+  });
+
+  // ---------- go ----------
+  load();
+  buildTiers();
+  render();
+})();
+</script>
+</body>
+</html>
